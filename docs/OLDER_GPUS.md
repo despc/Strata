@@ -105,6 +105,34 @@ prompt path **off** and says so once (`STRATA_PLE_BATCH=1` turns them on anyway;
 default differs by toolkit: the same source built with CUDA 13.0 or newer (the released cuda13 engine) keeps them on, which is about 23% faster prompts, and no
 other card or toolkit changes. Use CUDA 13.0 or newer for an RTX 50 card.
 
+#### Separate NVIDIA driver stacks on Linux
+
+The source build has an experimental option for a system that already runs an isolated proprietary
+Volta driver alongside the regular RTX driver. It uses the renamed `libcv*` libraries and the
+caller-filtered `v100_redirect.so` from the llama.cpp V100 backend, installed in
+`/opt/nvidia-v100/lib`. Build the engine with CUDA 12.9 and code for both card generations:
+
+```sh
+cmake -S engine -B build-cuda12-dual -DCMAKE_BUILD_TYPE=Release \
+  -DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_TESTS=OFF -DSTRATA_EXPERIMENTAL_SM60=ON \
+  -DSTRATA_BUILD_DUAL_CUDA=ON '-DCMAKE_CUDA_ARCHITECTURES=70-real;120-real' \
+  -DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.9/bin/nvcc
+cmake --build build-cuda12-dual --target strata strata-device -j
+```
+
+Set `LD_PRELOAD` **for the engine process** to the absolute path of `strata-dual-cuda.so` followed
+by `:/opt/nvidia-v100/lib/v100_redirect.so`. Use the same environment with
+`strata-device --list-devices` to check the order. The V100s come first, followed by the regular
+CUDA devices. `CUDA_VISIBLE_DEVICES` applies independently inside each stack.
+
+In the server config, set `exe` to the new `strata` binary and put the preload in `env`. Set the
+split directly in `args` using the combined list from the device check. For two V100s followed
+by two RTX cards and a 48-layer model, use `--layer-split 17,34,41 --split-device 1,2,3`. The
+final card runs the output head. Use the regular host-memory hand-off between stages. This
+configuration uses fixed allocations and requires the two isolated stacks to map the hand-off
+buffers at the same host address. When using DFlash2, set `STRATA_DF2_HOST_TAPS=1` in the engine
+environment to gather its activations through host memory across the two stacks.
+
 ### Building it yourself
 
 ```sh

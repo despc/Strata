@@ -908,6 +908,26 @@ bool Verifier::gather_taps_host(float* dst, int row0, int rows, std::string& err
 bool Verifier::gather_taps(float* landing, int landing_device, int row0, int rows, int dst_row0, cudaStream_t wait_stream, std::string& err) {
     const int64_t N = g_->n_embd;
     const int nt_all = tap_total();
+    // Separate CUDA driver stacks cannot share device pointers or events.
+    const char* host_taps = std::getenv("STRATA_DF2_HOST_TAPS");
+    if (host_taps && std::strcmp(host_taps, "1") == 0) {
+        const size_t stride = (size_t) nt_all * (size_t) N;
+        std::vector<float> host((size_t) rows * stride);
+        if (!gather_taps_host(host.data(), row0, rows, err)) return false;
+        const OnDevice on_dst(landing_device);
+        const cudaError_t copy = cudaMemcpyAsync(landing + (size_t) dst_row0 * stride, host.data(),
+                                                  host.size() * sizeof(float), cudaMemcpyHostToDevice, wait_stream);
+        if (copy != cudaSuccess) {
+            err = std::string("verify: upload of staged DFlash2 taps: ") + cudaGetErrorString(copy);
+            return false;
+        }
+        const cudaError_t sync = cudaStreamSynchronize(wait_stream);
+        if (sync != cudaSuccess) {
+            err = std::string("verify: synchronization after staged DFlash2 taps: ") + cudaGetErrorString(sync);
+            return false;
+        }
+        return true;
+    }
     for (Verifier* v = this; v != nullptr; v = v->next_) {
         if (!v->tap_layers_.empty() && v->tap_on_) {
             const OnDevice on_stage(v->device_);
