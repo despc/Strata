@@ -30,11 +30,15 @@ class WebSampling(unittest.TestCase):
     def setUpClass(cls):
         src = APP.read_text(encoding="utf-8")
         cls.defaults = slice_between(src, "const DEFAULTS", "let settings")
+        cls.thinking = slice_between(src, "function thinkingForFamily", "// the texts that depend")
         cls.shared = slice_between(src, "function sharedDefaults", "async function saveShared")
         cls.body = slice_between(src, "  if (!(settings.temperature > 0)) {", "  if (settings.seed)")
 
-    def run_js(self, settings: dict, pieces: str):
-        js = (self.defaults + "function projectionLoaded() { return false; }\n" + self.shared +
+    def run_js(self, settings: dict, pieces: str, family=None, buttons=None):
+        js = (self.defaults + "function projectionLoaded() { return false; }\n" + self.thinking + self.shared +
+              f"\nconst health = {{family: {json.dumps(family)}}};\n"
+              f"const buttons = {json.dumps(buttons or [])}.map(v => ({{dataset: {{v}}}}));\n"
+              'function $(id) { return id === "s-thinking" ? {children: buttons, classList: {toggle() {}}} : null; }\n' +
               f"\nconst settings = {json.dumps(settings)};\nconst body = {{}};\n{pieces}\n"
               "console.log(JSON.stringify({body, shared: sharedDefaults(settings)}));")
         out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
@@ -66,6 +70,25 @@ class WebSampling(unittest.TestCase):
         body, shared = self.sampling(temperature=0)
         self.assertEqual(body, {"temperature": 0})
         self.assertEqual(shared["temperature"], 0)
+
+    def test_xhigh_is_selectable_and_sent_for_qwen4(self):
+        buttons = re.findall(r'data-v="([^"]+)"', slice_between(
+            APP.with_name("index.html").read_text(encoding="utf-8"), 'id="s-thinking"', "</div>"))
+        pieces = ('syncThinkingUI(); body.visible = buttons.filter(b => !b.hidden).map(b => b.dataset.v); '
+                  'body.reasoning_effort = thinkingForFamily(settings.thinking);')
+        settings = {"thinking": "xhigh", "temperature": 0}
+        for family, visible, effort in (
+            ("qwen4", ["none", "low", "high", "xhigh"], "xhigh"),
+            ("hy4", ["none", "high", "max"], "max"),
+            (None, ["none", "low", "medium", "high"], "high"),
+        ):
+            with self.subTest(family=family):
+                result = self.run_js(settings, pieces, family, buttons)
+                self.assertEqual(result["body"], {"visible": visible, "reasoning_effort": effort})
+                self.assertEqual(result["shared"]["reasoning_effort"], effort)
+        settings["thinking"] = "medium"
+        result = self.run_js(settings, pieces, "qwen4", buttons)
+        self.assertEqual(result["body"]["reasoning_effort"], "high")
 
     def test_the_old_default_is_shown_as_the_new_one(self):
         src = APP.read_text(encoding="utf-8")

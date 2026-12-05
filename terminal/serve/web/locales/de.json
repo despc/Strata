@@ -58,6 +58,7 @@
   "drawer.editNote": "eine Antwort bearbeiten, eine neue verlangen oder zu einer früheren Nachricht zurückgehen (mit Rückgängig)",
   "drawer.greedy": "0 · deterministisch",
   "drawer.high": "Hoch",
+  "drawer.xhigh": "Sehr hoch",
   "drawer.list": "Liste gespeicherter Chats",
   "drawer.listNote": "behält jeden Chat in einer Liste links, nur in diesem Browser. Aus: ein Chat, wie bisher",
   "drawer.low": "Niedrig",

@@ -58,6 +58,7 @@
   "drawer.editNote": "回答の編集、新しい回答の再生成、以前のメッセージへの巻き戻し (元に戻せます)",
   "drawer.greedy": "0 · 固定",
   "drawer.high": "高",
+  "drawer.xhigh": "最高",
   "drawer.list": "保存したチャットの一覧",
   "drawer.listNote": "すべてのチャットを左の一覧に、このブラウザー内だけに保存します。オフ: これまでどおり 1 つのチャット",
   "drawer.low": "低",

@@ -117,6 +117,8 @@ function thinkingForFamily(v, family = health && health.family) {
     if (v === "max" || v === "xhigh") return "max";
     return "high";
   }
+  if (family === "qwen4" && v === "medium") return "high";
+  if (v === "xhigh" && family !== "qwen4") return "high";
   if (family === "inkling2") return v === "max" ? "high" : (v || "low");     // the model's own levels: none (0), low (0.2), medium (0.7), high (0.9)
   return v === "max" ? "high" : (v || "high");
 }
@@ -130,8 +132,10 @@ function syncThinkingUI() {
     seg.classList.toggle("seg--3", isHy4);
     for (const b of seg.children) {
       const v = b.dataset.v;
-      if (v === "low" || v === "medium") b.hidden = isHy4;
+      if (v === "low") b.hidden = isHy4;
+      else if (v === "medium") b.hidden = isHy4 || fam === "qwen4";
       else if (v === "max") b.hidden = !isHy4;
+      else if (v === "xhigh") b.hidden = fam !== "qwen4";
     }
   }
 }
@@ -1733,12 +1737,7 @@ async function loadShared() {
   $("s-share").setAttribute("aria-checked", String(sharedOn));
 }
 function sharedDefaults(s) {
-  const fam = typeof health !== "undefined" && health ? health.family : null;
-  const eff = fam === "hy4"
-    ? (s.thinking === "none" || s.thinking === "no_think" || s.thinking === "off" ? "none"
-       : (s.thinking === "max" || s.thinking === "xhigh") ? "max" : "high")
-    : (s.thinking === "max" ? "high" : s.thinking);
-  const d = {reasoning_effort: eff};
+  const d = {reasoning_effort: thinkingForFamily(s.thinking)};
   if (!(+s.temperature > 0)) d.temperature = 0;
   else if (!samplingUntouched(s)) Object.assign(d, {temperature: +s.temperature, top_p: +s.top_p, top_k: +s.top_k});
   if (s.seed) d.seed = +s.seed;
@@ -1769,7 +1768,7 @@ function outputs() {
   const sel = segValue("s-thinking");
   $("o-thinking").textContent = sel ? {none: tr("drawer.thinkNone", "answers right away"), low: tr("drawer.thinkLow", "short"),
     medium: tr("drawer.thinkMedium", "medium"), high: tr("drawer.thinkHigh", "thorough (default)"),
-    max: tr("drawer.thinkMax", "maximum")}[sel] : "";
+    max: tr("drawer.thinkMax", "maximum")}[sel === "xhigh" ? "max" : sel] : "";
   const busyMode = segValue("s-busy");
   $("o-busy").textContent = {wait: tr("drawer.busyWaitNote", "Send is off until the answer is done, as before."),
     queue: tr("drawer.busyQueueNote", "Your message waits and goes as soon as the answer is done."),

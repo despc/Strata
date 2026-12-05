@@ -58,6 +58,7 @@
   "drawer.editNote": "답변을 편집하거나, 새 답변을 요청하거나, 이전 메시지로 되돌아갑니다 (실행 취소 가능)",
   "drawer.greedy": "0 · 고정",
   "drawer.high": "높음",
+  "drawer.xhigh": "매우 높음",
   "drawer.list": "저장된 채팅 목록",
   "drawer.listNote": "모든 채팅을 이 브라우저 안에서만 왼쪽 목록에 보관합니다. 끔: 이전처럼 채팅 하나",
   "drawer.low": "낮음",

@@ -58,6 +58,7 @@
   "drawer.editNote": "editar una respuesta, pedir otra nueva o volver a un mensaje anterior (con Deshacer)",
   "drawer.greedy": "0 · determinista",
   "drawer.high": "Alto",
+  "drawer.xhigh": "Muy alto",
   "drawer.list": "Lista de chats guardados",
   "drawer.listNote": "guarda cada chat en una lista a la izquierda, solo en este navegador. Desactivado: un solo chat, como antes",
   "drawer.low": "Bajo",

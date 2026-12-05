@@ -61,6 +61,7 @@
   "drawer.editNote": "modifier une réponse, en demander une nouvelle, ou revenir à un message précédent (avec Annuler)",
   "drawer.greedy": "0 · glouton",
   "drawer.high": "Élevé",
+  "drawer.xhigh": "Très élevé",
   "drawer.list": "Liste des conversations enregistrées",
   "drawer.listNote": "garde chaque conversation dans une liste à gauche, dans ce navigateur seulement. Désactivé : une seule conversation, comme avant",
   "drawer.low": "Faible",

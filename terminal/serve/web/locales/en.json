@@ -67,6 +67,7 @@
   "drawer.editNote": "edit an answer, ask for a new one, or go back to an earlier message (with an Undo)",
   "drawer.greedy": "0 · greedy",
   "drawer.high": "High",
+  "drawer.xhigh": "X-High",
   "drawer.list": "Saved chats list",
   "drawer.listNote": "keeps every chat in a list on the left, in this browser only. Off: one chat, as before",
   "drawer.low": "Low",
