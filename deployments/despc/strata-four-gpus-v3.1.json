@@ -1,7 +1,7 @@
 {
   "tokenizer": "/mnt/data/strata/packs/unsloth-v3.1-ud-q4_k_xl/tokenizer",
   "model_name": "qwen3.8-flash-next-unsloth-ud-q4_k_xl",
-  "exe": "/mnt/data/strata/build-cuda12-mixed/strata",
+  "exe": "/mnt/data/strata/build-cuda12-0.1.75.0-flash_next/strata",
   "cwd": "/home/despc/sources/Strata",
   "port": 8080,
   "host": "0.0.0.0",
@@ -25,6 +25,8 @@
     "2048",
     "--spec",
     "4",
+    "--spec-min-p",
+    "0.5",
     "--kv",
     "int8",
     "--kv-resident",
@@ -38,7 +40,7 @@
     "--vision"
   ],
   "env": {
-    "LD_PRELOAD": "/mnt/data/strata/build-cuda12-mixed/strata-dual-cuda.so:/opt/nvidia-v100/lib/v100_redirect.so",
+    "LD_PRELOAD": "/mnt/data/strata/build-cuda12-0.1.75.0-flash_next/strata-dual-cuda.so:/opt/nvidia-v100/lib/v100_redirect.so",
     "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
     "CUDA_VISIBLE_DEVICES": "1,0",
     "STRATA_SM70_TABLE": "1",
@@ -52,7 +54,10 @@
     "STRATA_ROUTE_WIN": "1",
     "STRATA_SELECT_LONG": "1",
     "STRATA_SELECT_LONG_AT": "180000",
-    "STRATA_ATTN_DAILY": "1"
+    "STRATA_ATTN_DAILY": "1",
+    "STRATA_Q51_DOWN_SUB16": "1",
+    "STRATA_Q80_ROWS1": "1",
+    "STRATA_NO_MMVQ_ROWS2": "1"
   },
   "drafting": "mtp",
   "vision": {

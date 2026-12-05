@@ -2414,6 +2414,43 @@ __global__ void __launch_bounds__(256) native_down_kernel(const unsigned long lo
     }
 }
 
+#if !defined(__HIPCC__)
+// Q5_1 with n_ff = 640 has 40 dot terms. Fold the original warp's first
+// reduction (lane + 16) locally, then reduce each half warp in the same order.
+// The original Q5_1 dot is retained, including its rounding before reduction.
+__global__ void __launch_bounds__(256) native_down_q51_sub16_kernel(
+    const unsigned long long* __restrict__ grp_ptr, const int32_t* __restrict__ grp_start,
+    const int32_t* __restrict__ n_groups, const int32_t* __restrict__ ent_dst,
+    const block_q8_1* __restrict__ hq, NativeExpertLayout L, float* __restrict__ out) {
+    constexpr int hidden_blocks = 20;
+    constexpr int parts = Fmt<7>::ipb;
+    static_assert(hidden_blocks * parts == 40);
+    const int row = blockIdx.x * 16 + (threadIdx.x >> 4);
+    const int lane = threadIdx.x & 15;
+    const int groups = *n_groups;
+    for (int group = blockIdx.y; group < groups; group += gridDim.y) {
+        const auto* weight = reinterpret_cast<const uint8_t*>(grp_ptr[group]) + L.down_off +
+                             static_cast<size_t>(row) * L.d_row;
+        for (int entry = grp_start[group]; entry < grp_start[group + 1]; ++entry) {
+            const auto* activation = hq + static_cast<size_t>(entry) * hidden_blocks;
+            const int lo = lane / parts, hi = (lane + 16) / parts;
+            const int part = Fmt<7>::step * (lane % parts);
+            float value = 0.0f;
+            value += Fmt<7>::dot(weight, activation + lo, lo, part);
+            if (lane < 8) value += Fmt<7>::dot(weight, activation + lo + 16, lo + 16, part);
+            float upper = 0.0f;
+            upper += Fmt<7>::dot(weight, activation + hi, hi, part);
+            value = __fadd_rn(value, upper);
+#pragma unroll
+            for (int offset = 8; offset > 0; offset >>= 1)
+                value += __shfl_xor_sync(0xffffffffu, value, offset, 16);
+            if (lane == 0) out[static_cast<size_t>(ent_dst[entry]) * L.n_embd + row] = value;
+        }
+    }
+}
+
+#endif
+
 // the 8-lane down rows: IQ4_NL's K = 40, NVFP4's K = 20
 template<int TD, int NC, bool EXACT_N = false, bool STAGE_GRID = false>
 __device__ __forceinline__ void row_dot_sub8(const uint8_t* row, const block_q8_1* x, const int (&off)[NC], int n, int t,
@@ -3691,6 +3728,28 @@ bool env_on(const char* name) {
     const char* v = std::getenv(name);
     return v != nullptr && v[0] != '\0' && v[0] != '0';
 }
+#if !defined(__HIPCC__)
+bool q51_down_sub16_enabled() {
+    static const bool enabled = env_on("STRATA_Q51_DOWN_SUB16");
+    if (!enabled) return false;
+    int device = 0;
+    if (cudaGetDevice(&device) != cudaSuccess) { cudaGetLastError(); return false; }
+    static thread_local int last_device = -1;
+    static thread_local bool is_volta = false;
+    if (device != last_device) {
+        int major = 0, minor = 0;
+        if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) != cudaSuccess ||
+            cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device) != cudaSuccess) {
+            cudaGetLastError();
+            return false;
+        }
+        is_volta = major == 7 && minor == 0;
+        last_device = device;
+    }
+    return is_volta;
+}
+#endif
+
 // STRATA_OLD_IQ_MMVQ=1 keeps the per-column kernels (bitwise equal to the new ones; kept for A/B timing)
 bool g_old_kernels = env_on("STRATA_OLD_IQ_MMVQ");
 bool g_no_sub16_gu = env_on("STRATA_NO_SUB16_GU");
@@ -7409,6 +7468,14 @@ void native_expert_grouped(const NativeExpertLayout& L, const unsigned long long
     check("native_expert_grouped/swiglu");
     }
     if (g_exp_phase == 1) return;
+#if !defined(__HIPCC__)
+    if (L.d_type == 7 && L.n_ff == 640 && L.n_embd % 16 == 0 && !g_old_kernels && q51_down_sub16_enabled()) {
+        const dim3 grid(static_cast<unsigned>(L.n_embd / 16), static_cast<unsigned>(gy));
+        native_down_q51_sub16_kernel<<<grid, 256, 0, s>>>(grp_ptr, grp_start, n_groups, ent_dst, hq, L, out);
+        check("native_expert_grouped/down Q5_1 sub16");
+        return;
+    }
+#endif
     const bool tq_sub8 = (L.d_type == 144 || L.d_type == 146) && !g_old_kernels && !g_no_sub16_gu && L.n_ff == 640 && (tq_stage_on() || tq_sub8_on());   // the trellis down rows as 8-lane rows
     const int d_rows = (!g_old_kernels && !g_no_sub16_gu && L.n_ff == 640) ? (L.d_type == 20 || L.d_type == 40 || tq_sub8 ? 32 : (L.d_type == 42 ? 16 : 8)) : 8;
     const int tq_ch = tq_sub8 ? tq_row_chunks() : 1;   // the staged trellis down kernel takes this many 32-row chunks a block
